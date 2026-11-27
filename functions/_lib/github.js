@@ -80,11 +80,9 @@ export function currentUser(token) {
 }
 
 /**
- * GraphQL call to GitHub: used by the updater to fetch MANY file contents in
- * ONE subrequest (Blob.text via aliases), which REST would have needed one call
- * per file for. Same retry rule as gh(). With `partial`, the data is returned
- * beside errors for single fields (an object the repository does not hold
- * comes back as null), and only a reply without data throws.
+ * GraphQL call to GitHub: used by the updater to fetch MANY file contents in ONE subrequest (Blob.text via aliases), which REST would have needed one call per file for.
+ * Same retry rule as gh().
+ * With `partial`, the data is returned beside errors for single fields (an object the repository does not hold comes back as null), and only a reply without data throws.
  */
 export async function ghGraphql(token, query, attempt = 1, { partial = false } = {}) {
   const res = await fetch('https://api.github.com/graphql', {
@@ -142,13 +140,16 @@ export async function triggerDeploy(env) {
  * Files with `delete: true` are removed from the repo. Paths that do not exist
  * in the base tree are skipped silently (GitHub rejects the whole tree
  * otherwise), so a deletion can never topple publishing the rest.
+ * A deletion of a folder (a plugin's, the only one the guard lets through)
+ * removes every file under it.
  *
  * With `expect` set, HEAD is required to be exactly there (Error with status
  * 409 otherwise): it closes the editor's conflict-check-to-commit window.
  *
  * @param {string} token
  * @param {{repo: string, branch: string}} config From cfg(env)
- * @param {{message: string, files: Array<{path: string, content?: string, encoding?: 'utf-8'|'base64', delete?: boolean}>, expect?: string}} payload
+ * @param {{message: string, files: Array<{path: string, content?: string, encoding?: 'utf-8'|'base64', delete?: boolean, from?: string}>, expect?: string}} payload
+ *   A file with `from` is a move: the blob the source holds in the base tree is written at the path and the source deleted, so the bytes never travel; a source the tree does not hold throws 404 with the code `moveMissing`.
  * @returns {Promise<{sha: string}>} The new commit SHA
  */
 export async function commitFiles(token, config, { message, files, expect }) {
@@ -165,18 +166,42 @@ export async function commitFiles(token, config, { message, files, expect }) {
 
   // Deletions are validated against the base tree: sha:null for an unknown
   // path gives 422 from GitHub. (recursive can be truncated in enormous repos;
-  // then the deletion is skipped, which is the harmless direction.)
+  // then the deletion is skipped, which is the harmless direction.) A move
+  // takes its blob's sha from the same tree.
   let existing = null;
-  if (files.some((f) => f.delete)) {
+  let blobs = null;
+  if (files.some((f) => f.delete || f.from)) {
     const baseTree = await gh(token, `/repos/${repo}/git/trees/${baseCommit.tree.sha}?recursive=1`);
-    existing = new Set(baseTree.tree.map((t) => t.path));
+    const items = baseTree.tree.filter((t) => t.type === 'blob');
+    existing = items.map((t) => t.path);
+    blobs = new Map(items.map((t) => [t.path, t.sha]));
   }
 
   const tree = [];
+  const gone = new Set();
   for (const file of files) {
+    if (file.from) {
+      const sha = blobs?.get(file.from);
+      if (!sha) {
+        const error = new Error(`The file '${file.from}' is not in the repository`);
+        error.status = 404;
+        error.code = 'moveMissing';
+        throw error;
+      }
+      tree.push({ path: file.path, mode: '100644', type: 'blob', sha });
+      if (!gone.has(file.from)) {
+        gone.add(file.from);
+        tree.push({ path: file.from, mode: '100644', type: 'blob', sha: null });
+      }
+      continue;
+    }
     if (file.delete) {
-      if (existing?.has(file.path)) {
-        tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
+      const under = `${file.path}/`;
+      for (const path of existing ?? []) {
+        if ((path === file.path || path.startsWith(under)) && !gone.has(path)) {
+          gone.add(path);
+          tree.push({ path, mode: '100644', type: 'blob', sha: null });
+        }
       }
       continue;
     }
@@ -218,28 +243,33 @@ export async function commitFiles(token, config, { message, files, expect }) {
  * blob POST per file - that is what keeps a ~90-file engine update under
  * Cloudflare's subrequest limit. Large entry counts are split into CHAINED
  * trees (base_tree = the previous tree), still as ONE commit.
+ * With `orphan`, the branch is made by this commit: a first tree with no base, a commit with no parent, and the ref created, which fails with 409 where the branch exists already (the saved drafts' branch, ADR-0032).
  *
  * @param {string} token
  * @param {{repo: string, branch: string}} config
- * @param {{message: string, entries: Array<{path: string, content?: string, sha?: string|null}>, expect?: string}} payload
+ * @param {{message: string, entries: Array<{path: string, content?: string, sha?: string|null}>, expect?: string, orphan?: boolean}} payload
  *   `content` for text files, `sha` for pre-made blobs (binary/truncated),
  *   `sha: null` for deletion. Deletions must target paths that exist.
  * @param {(entries: Array<object>) => Array<Array<object>>} chunk Pure chunking (from update-plan.js)
  * @returns {Promise<{sha: string}>}
  */
-export async function commitTree(token, config, { message, entries, expect }, chunk) {
+export async function commitTree(token, config, { message, entries, expect, orphan = false }, chunk) {
   const { repo, branch } = config;
 
-  const ref = await gh(token, `/repos/${repo}/git/ref/heads/${branch}`);
-  const baseSha = ref.object.sha;
-  if (expect && expect !== baseSha) {
-    const error = new Error('HEAD has moved since the update check');
-    error.status = 409;
-    throw error;
+  let baseSha = null;
+  let treeSha = null;
+  if (!orphan) {
+    const ref = await gh(token, `/repos/${repo}/git/ref/heads/${branch}`);
+    baseSha = ref.object.sha;
+    if (expect && expect !== baseSha) {
+      const error = new Error('HEAD has moved since the update check');
+      error.status = 409;
+      throw error;
+    }
+    const baseCommit = await gh(token, `/repos/${repo}/git/commits/${baseSha}`);
+    treeSha = baseCommit.tree.sha;
   }
-  const baseCommit = await gh(token, `/repos/${repo}/git/commits/${baseSha}`);
 
-  let treeSha = baseCommit.tree.sha;
   for (const group of chunk(entries.map((e) => ({
     path: e.path,
     mode: '100644',
@@ -248,20 +278,37 @@ export async function commitTree(token, config, { message, entries, expect }, ch
   })))) {
     const tree = await gh(token, `/repos/${repo}/git/trees`, {
       method: 'POST',
-      body: JSON.stringify({ base_tree: treeSha, tree: group }),
+      body: JSON.stringify({ ...(treeSha ? { base_tree: treeSha } : {}), tree: group }),
     });
     treeSha = tree.sha;
   }
 
   const commit = await gh(token, `/repos/${repo}/git/commits`, {
     method: 'POST',
-    body: JSON.stringify({ message, tree: treeSha, parents: [baseSha] }),
+    body: JSON.stringify({ message, tree: treeSha, parents: baseSha ? [baseSha] : [] }),
   });
 
-  await gh(token, `/repos/${repo}/git/refs/heads/${branch}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ sha: commit.sha, force: false }),
-  });
+  if (orphan) {
+    try {
+      await gh(token, `/repos/${repo}/git/refs`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: commit.sha }),
+      });
+    } catch (err) {
+      // GitHub answers 422 «Reference already exists» where another save made the branch first.
+      if (err.status === 422 && /already exists/i.test(err.message)) {
+        const error = new Error('The branch exists already');
+        error.status = 409;
+        throw error;
+      }
+      throw err;
+    }
+  } else {
+    await gh(token, `/repos/${repo}/git/refs/heads/${branch}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ sha: commit.sha, force: false }),
+    });
+  }
 
   return { sha: commit.sha };
 }

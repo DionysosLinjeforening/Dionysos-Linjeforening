@@ -11,18 +11,34 @@
  */
 import { isUserPath, isPageIndexCopy } from './guard.js';
 
-/** The highest three-part version tag (vX.Y.Z) in a list of tag names, or null. */
+/**
+ * A version tag: v and three numbers or more (v0.7.7, v0.7.7.1, v0.7.7.0.2), none with a leading zero, and a last number after the third that is not 0.
+ * Two different tags thus never rank equal.
+ */
+export const VERSION_TAG_RE = /^v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:(?:\.(?:0|[1-9]\d*))*\.[1-9]\d*)?$/;
+
+/** The numbers of a version tag, or null for any other name. */
+export function versionTagParts(name) {
+  return typeof name === 'string' && VERSION_TAG_RE.test(name) ? name.slice(1).split('.').map(Number) : null;
+}
+
+/** Compares two lists of version numbers number by number, a missing number counting as 0. */
+function compareParts(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** The highest version tag in a list of tag names, or null. */
 export function highestVersionTag(names) {
   let best = null;
   let bestParts = null;
   for (const name of names ?? []) {
-    const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(name);
-    if (!m) continue;
-    const parts = [Number(m[1]), Number(m[2]), Number(m[3])];
-    const cmp = bestParts
-      ? parts[0] - bestParts[0] || parts[1] - bestParts[1] || parts[2] - bestParts[2]
-      : 1;
-    if (cmp > 0) {
+    const parts = versionTagParts(name);
+    if (!parts) continue;
+    if (!bestParts || compareParts(parts, bestParts) > 0) {
       best = name;
       bestParts = parts;
     }
@@ -112,18 +128,26 @@ export function chunkEntries(entries, size = 300) {
   return chunks;
 }
 
-/** The template files one update call copies at most as blobs of their own: two subrequests each, which with the call's other
- *  requests keeps it under the cap of 50 on the free plan (ADR-0014 decision 6). */
+/** The template files one update call copies at most as blobs of their own: two subrequests each, which with the call's other requests keeps it under the cap of 50 on the free plan (ADR-0014 decision 6). */
 export const BLOB_BATCH = 18;
 
 /** The files a call copies and still commits in: two subrequests each beside the committing call's own (about 13). */
 export const BLOB_ROOM = 10;
 
 /**
- * The next files to copy as blobs of their own (binary, or text too long to travel inline in the tree): the ones the site's
- * repository does not hold yet, in plan order. With at most `room` of them left, the call copies them all and commits
- * (`commit`); otherwise it copies `size` of them and is repeated. `copied` is how many the repository holds once the batch
- * is copied, out of `total`.
+ * Whether a target file travels as a blob of its own rather than inline in the tree, from the template's blob as GraphQL describes it (`isBinary`, `isTruncated`), or null when the reply has none.
+ * Only a blob GraphQL calls text and gives whole travels inline; one whose encoding it cannot tell (`isBinary` null) is copied as it is.
+ * @param {{isBinary?: boolean|null, isTruncated?: boolean}|null|undefined} blob
+ * @returns {boolean}
+ */
+export function travelsAsBlob(blob) {
+  return !blob || blob.isBinary !== false || Boolean(blob.isTruncated);
+}
+
+/**
+ * The next files to copy as blobs of their own (binary, or text too long to travel inline in the tree): the ones the site's repository does not hold yet, in plan order.
+ * With at most `room` of them left, the call copies them all and commits (`commit`); otherwise it copies `size` of them and is repeated.
+ * `copied` is how many the repository holds once the batch is copied, out of `total`.
  * @param {string[]} paths The paths written as blobs of their own
  * @param {Set<string>} present The paths whose blob the site's repository already holds
  * @param {number} [size]

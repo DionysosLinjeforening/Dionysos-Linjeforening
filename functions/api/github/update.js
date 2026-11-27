@@ -4,12 +4,10 @@
  * ONE atomic commit. All GitHub traffic goes through here (the visitor CSP
  * has connect-src 'self', and the token lives in the cookie).
  *
- * GET  /api/github/update[?to=vX.Y.Z]  check: classifies every file through
+ * GET  /api/github/update[?to=<version tag, e.g. v0.7.7.1>]  check: classifies every file through
  *      blob SHAs (unchanged/hand-edited/new/deleted) without loading content.
- * POST /api/github/update              run: { to, expect, skip? }. A run with
- *      files that must be copied as blobs of their own copies a batch of them
- *      and answers 429 `updateContinue` with { copied, total }; the run that
- *      finds few enough of them missing copies those and commits.
+ * POST /api/github/update              run: { to, expect, skip? }.
+ *      A run with files that must be copied as blobs of their own copies a batch of them and answers 429 `updateContinue` with { copied, total }; the run that finds few enough of them missing copies those and commits.
  *
  * The checksum model: the user's tree is compared with the template's tree
  * at the BASELINE v<engine> (engine is read from the user's urd.json in the
@@ -22,12 +20,10 @@
 import { gh, ghGraphql, cleanBase64, commitTree, triggerDeploy } from '../../_lib/github.js';
 import { requirePublisher } from '../../_lib/auth.js';
 import { isPageIndexCopy } from '../../_lib/guard.js';
-import { planUpdate, highestVersionTag, chunkEntries, blobBatch } from '../../_lib/update-plan.js';
+import { planUpdate, highestVersionTag, VERSION_TAG_RE, chunkEntries, blobBatch, travelsAsBlob } from '../../_lib/update-plan.js';
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-const TAG_RE = /^v\d+\.\d+\.\d+$/;
 
 const decodeBlob = (b64) =>
   new TextDecoder().decode(Uint8Array.from(atob(cleanBase64(b64)), (c) => c.charCodeAt(0)));
@@ -139,7 +135,7 @@ export async function onRequestGet({ request, env }) {
   const { config, token } = auth;
 
   const to = new URL(request.url).searchParams.get('to');
-  if (to !== null && !TAG_RE.test(to)) {
+  if (to !== null && !VERSION_TAG_RE.test(to)) {
     return json({ error: `Invalid target version '${to}'`, code: 'updateBadTarget', target: to }, 400);
   }
 
@@ -192,7 +188,7 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Invalid JSON in the request', code: 'badJson' }, 400);
   }
   const { to, expect, skip } = body ?? {};
-  if (typeof to !== 'string' || !TAG_RE.test(to)) {
+  if (typeof to !== 'string' || !VERSION_TAG_RE.test(to)) {
     return json({ error: `Invalid target version '${to}'`, code: 'updateBadTarget', target: String(to) }, 400);
   }
   if (typeof expect !== 'string' || !expect) {
@@ -239,13 +235,9 @@ export async function onRequestPost({ request, env }) {
       .filter((p) => isPageIndexCopy(p) && state.userTree[p] !== rootIndexSha && !planned.has(p));
     const needsRootText = copyPaths.length > 0 && !writes.some((c) => c.path === 'index.html');
 
-    // The target files that cannot travel inline in the tree (binary, or text
-    // GraphQL cuts short) are copied as blobs of their own, at most BLOB_BATCH
-    // per call, and the call that finds at most BLOB_ROOM of them missing
-    // copies those and commits (ADR-0014 decision 6). A blob is named by its content, so a copied file
-    // has the template's SHA in the site's repository, and the tree refers to
-    // it by that SHA. ONE GraphQL call tells which files are such blobs and
-    // which of them the site's repository already holds.
+    // The target files that cannot travel inline in the tree (binary, or text GraphQL cuts short) are copied as blobs of their own, at most BLOB_BATCH per call, and the call that finds at most BLOB_ROOM of them missing copies those and commits (ADR-0014 decision 6).
+    // A blob is named by its content, so a copied file has the template's SHA in the site's repository, and the tree refers to it by that SHA.
+    // ONE GraphQL call tells which files are such blobs and which of them the site's repository already holds.
     const fetchPaths = [...writes.map((c) => c.path), ...(needsRootText ? ['index.html'] : [])];
     const [owner, name] = config.templateRepo.split('/');
     const [siteOwner, siteName] = config.repo.split('/');
@@ -258,10 +250,7 @@ export async function onRequestPost({ request, env }) {
         `{ template: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${kinds.join(' ')} } `
         + `site: repository(owner: ${JSON.stringify(siteOwner)}, name: ${JSON.stringify(siteName)}) { ${held.join(' ')} } }`,
         1, { partial: true });
-      blobPaths = fetchPaths.filter((p, i) => {
-        const blob = meta?.template?.[`f${i}`];
-        return !blob || blob.isBinary || blob.isTruncated;
-      });
+      blobPaths = fetchPaths.filter((p, i) => travelsAsBlob(meta?.template?.[`f${i}`]));
       const present = new Set(fetchPaths.filter((p, i) => meta?.site?.[`h${i}`]));
       const { batch, copied, total, commit } = blobBatch(blobPaths, present);
       for (const path of batch) {
