@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 8,
   "meta": {
     "id": "hjem",
     "title": "Hjem",
@@ -61,17 +61,17 @@
           "type": "text",
           "version": 1,
           "props": {
-            "html": "<h1>Velkommen til Urd</h1>",
+            "html": "<span style=\"font-size: 16px;\"><span style=\"font-size: 60px;\"><span style=\"font-family: &quot;Palatino Linotype&quot;, Palatino, serif;\">Dionysos</span></span></span>",
             "align": "left",
             "box": false
           },
           "animation": null,
           "frames": {
             "desktop": {
-              "x": 19.4,
-              "y": 256,
-              "w": 16.42,
-              "h": 160,
+              "x": 7.1,
+              "y": 112,
+              "w": 31.26,
+              "h": 208,
               "z": 1,
               "rot": 0
             },
@@ -90,10 +90,10 @@
           "animation": null,
           "frames": {
             "desktop": {
-              "x": 19.4,
+              "x": 18.47,
               "y": 320,
               "w": 27.78,
-              "h": 128,
+              "h": 192,
               "z": 1,
               "rot": 0
             },
@@ -113,7 +113,7 @@
           "animation": null,
           "frames": {
             "desktop": {
-              "x": 19.38,
+              "x": 21.31,
               "y": 400,
               "w": 20,
               "h": 32,
@@ -139,10 +139,10 @@
           "animation": null,
           "frames": {
             "desktop": {
-              "x": 47.25,
-              "y": 176,
+              "x": 61.1,
+              "y": 208,
               "w": 25.33,
-              "h": 58,
+              "h": 93,
               "z": 2,
               "rot": 0
             },
@@ -155,7 +155,7 @@
           "version": 1,
           "props": {
             "sources": [
-              "https://calendar.google.com/calendar/ical/34ce23d3f3d216892de3f89b368f21f42cfa9a6bb07f6e3dd743679da6cf0d45%40group.calendar.google.com/public/basic.ics"
+              ""
             ],
             "view": "month",
             "limit": 6,
@@ -168,12 +168,13 @@
               "x": 50,
               "y": 302.5,
               "w": 40,
-              "h": 439,
+              "h": 353,
               "z": 3,
               "rot": 0
             },
             "mobile": null
-          }
+          },
+          "mobileHeight": 353
         }
       ],
       "responsive": {
@@ -278,8 +279,7 @@
             "location": "https://www.openstreetmap.org/#map=18/63.426891/10.396446",
             "lat": 63.426891,
             "lon": 10.396446,
-            "zoom": 18,
-            "height": 600
+            "zoom": 18
           },
           "animation": null,
           "frames": {
@@ -287,7 +287,7 @@
               "x": 55.09,
               "y": 160,
               "w": 36.57,
-              "h": 608,
+              "h": 626,
               "z": 3,
               "rot": 0
             },

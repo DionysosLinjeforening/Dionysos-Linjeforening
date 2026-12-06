@@ -1,11 +1,37 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 6,
   "site": {
-    "title": "Urd",
+    "title": "Dionysos Linjeforening",
     "lang": "no",
-    "description": "Urd sin testside",
+    "description": "Nettsiden for Linjeforeningen Dionysos",
     "icon": "/media/ikon-9740643c.webp",
-    "setup": true
+    "setup": true,
+    "links": [
+      {
+        "id": "link-1",
+        "icon": "instagram",
+        "label": "Instagram",
+        "url": "https://instagram.com"
+      },
+      {
+        "id": "link-2",
+        "icon": "linkedin",
+        "label": "LinkedIn",
+        "url": "https://linkedin.com"
+      },
+      {
+        "id": "link-3",
+        "icon": "youtube",
+        "label": "YouTube",
+        "url": "https://youtube.com"
+      },
+      {
+        "id": "link-4",
+        "icon": "chat",
+        "label": "Speech bubble",
+        "url": "https://gffgff"
+      }
+    ]
   },
   "breakpoints": {
     "mobile": 640
@@ -29,11 +55,11 @@
         "accent-text": "#ffffff"
       },
       "font": {
-        "heading": "'Courier New', monospace",
+        "heading": "Georgia, 'Times New Roman', serif",
         "body": "Georgia, 'Times New Roman', serif"
       },
       "radius": {
-        "sm": "5px",
+        "sm": "13px",
         "md": "10px"
       },
       "space": {
@@ -66,18 +92,48 @@
     "scroll": "shrink",
     "logo": {
       "type": "both",
-      "value": "Dio",
+      "value": "Dionysos",
       "size": 40,
       "order": "image-first",
       "bold": false,
       "italic": false,
-      "font": "'Trebuchet MS', sans-serif",
+      "font": "Georgia, 'Times New Roman', serif",
       "radius": 0,
       "image": "/media/logo-c3ffeb49.webp"
     },
     "items": [
       {
         "label": "Hjem",
+        "page": "hjem"
+      },
+      {
+        "label": "Faglig",
+        "page": "hjem"
+      },
+      {
+        "label": "Om oss",
+        "page": "hjem",
+        "children": [
+          {
+            "label": "Styret og tillitsvalgte",
+            "page": "hjem"
+          },
+          {
+            "label": "Lenke",
+            "page": "hjem"
+          }
+        ]
+      },
+      {
+        "label": "Merch",
+        "page": "hjem"
+      },
+      {
+        "label": "Ny student",
+        "page": "hjem"
+      },
+      {
+        "label": "Hjelp og støtte",
         "page": "hjem"
       }
     ],
@@ -86,7 +142,7 @@
     "style": {
       "topGap": false,
       "textColor": "#ffffff",
-      "hoverTextColor": "#00fff5",
+      "hoverTextColor": "#f4d62d",
       "blur": true,
       "border": {
         "side": "bottom",
@@ -100,12 +156,13 @@
             "type": "color",
             "version": 1,
             "props": {
-              "value": "#ae0b7f",
+              "value": "#6c0420",
               "opacity": 1
             }
           }
         ]
-      }
+      },
+      "inset": false
     },
     "overlay": true
   },
@@ -139,24 +196,6 @@
             "href": "mailto:post@dinforening.no"
           }
         ]
-      }
-    ],
-    "social": [
-      {
-        "icon": "instagram",
-        "url": "https://instagram.com"
-      },
-      {
-        "icon": "linkedin",
-        "url": "https://linkedin.com"
-      },
-      {
-        "icon": "youtube",
-        "url": "https://youtube.com"
-      },
-      {
-        "icon": "chat",
-        "url": "https://gffgff"
       }
     ],
     "background": {

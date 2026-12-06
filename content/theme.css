@@ -10,11 +10,13 @@
   --urd-base-accent: #a41034;
   --urd-color-accent-text: #ffffff;
   --urd-base-accent-text: #ffffff;
-  --urd-font-heading: 'Courier New', monospace;
+  --urd-font-heading: Georgia, 'Times New Roman', serif;
   --urd-font-body: Georgia, 'Times New Roman', serif;
-  --urd-radius-sm: 5px;
+  --urd-radius-sm: 13px;
   --urd-radius-md: 10px;
   --urd-space-section: clamp(3rem, 8vw, 6rem);
+  --urd-text-hyphens: manual;
+  --urd-text-wrap: normal;
 }
 @supports (color: light-dark(#000, #fff)) {
   :root {
